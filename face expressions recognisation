@@ -1,0 +1,241 @@
+!pip install opendatasets
+import opendatasets as od
+od.download("https://www.kaggle.com/datasets/shuvoalok/raf-db-dataset")
+
+from google.colab import files
+files.upload(r"C:\Users\Lenovo\Downloads\archive (17).zip")
+
+import numpy as np
+import pandas as pd
+import os
+import matplotlib.pyplot as plt
+import seaborn as sns
+import tensorflow as tf
+import keras
+from keras.preprocessing import image
+from tensorflow.keras.utils import to_categorical
+from keras.models import Sequential
+from keras.layers import Conv2D,MaxPooling2D,Dense,Flatten,Dropout,BatchNormalization
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+import cv2
+from keras import regularizers
+from tensorflow.keras.optimizers import Adam
+import warnings
+warnings.filterwarnings("ignore")
+%matplotlib inline
+
+
+
+import os
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+# Debugging step: Print the contents of the main downloaded directory
+print(f"Contents of ./raf-db-dataset: {os.listdir('./raf-db-dataset')}")
+
+categories=os.listdir(train_dir)
+image_count={category:len(os.listdir(os.path.join(train_dir,category)))for category in categories}
+plt.figure(figsize=(10,5))
+sns.barplot(x=list(image_count.keys()),y=list(image_count.values()),palette="viridis")
+plt.xlabel("Emotion Category")
+plt.ylabel("Number of Images")
+plt.title("Number of Images in each emotion category")
+plt.show()
+
+
+categories=os.listdir(train_dir)
+
+# Define emotion_labels mapping for RAF-DB dataset
+# 1: Surprise, 2: Fear, 3: Disgust, 4: Happy, 5: Sad, 6: Angry, 7: Neutral
+emotion_labels = {
+    '1': 'surprise',
+    '2': 'fear',
+    '3': 'disgust',
+    '4': 'happy',
+    '5': 'sad',
+    '6': 'angry',
+    '7': 'neutral'
+}
+
+plt.figure(figsize=(10,6))
+for i,category in enumerate(categories):
+  category_path=os.path.join(train_dir,category)
+  image_path=os.path.join(category_path,os.listdir(category_path)[0])
+  image=cv2.imread(image_path,cv2.IMREAD_GRAYSCALE)
+  plt.subplot(2,4,i+1)
+  plt.imshow(image,cmap="gray")
+  plt.title(emotion_labels.get(category,category))
+  plt.axis("off")
+
+plt.tight_layout()
+plt.show()
+
+
+train_datagen = ImageDataGenerator(
+    width_shift_range=0.1,
+    height_shift_range=0.1,
+    horizontal_flip=True,
+    rescale=1./255,
+    validation_split=0.2
+)
+test_datagen = ImageDataGenerator(rescale=1./255)
+
+train_generator = train_datagen.flow_from_directory(
+    train_dir,
+    target_size=(48,48),
+    batch_size=64,
+    color_mode="grayscale",
+    class_mode="categorical",
+    subset="training"
+)
+
+validation_generator = train_datagen.flow_from_directory(
+    train_dir,
+    target_size=(48,48),
+    batch_size=64,
+    color_mode="grayscale",
+    class_mode="categorical",
+    subset="validation"
+)
+
+test_generator = test_datagen.flow_from_directory(
+    test_dir,
+    target_size=(48,48),
+    batch_size=64,
+    color_mode="grayscale",
+    class_mode="categorical"
+)
+
+
+import tensorflow as tf
+
+mode=tf.keras.Sequential([
+    tf.keras.layers.Input(shape=(48,48,1)),
+    tf.keras.layers.Conv2D(64,(3,3),padding="same",activation="relu"),
+    tf.keras.layers.BatchNormalization(),
+    tf.keras.layers.MaxPooling2D(2,2),
+    tf.keras.layers.Dropout(0.25),
+
+
+    tf.keras.layers.Conv2D(128,(5,5),padding="same",activation="relu"),
+    tf.keras.layers.BatchNormalization(),
+    tf.keras.layers.MaxPooling2D(2,2),
+    tf.keras.layers.Dropout(0.25),
+
+
+    tf.keras.layers.Conv2D(512,(3,3),padding="same",activation="relu",kernel_regularizer=tf.keras.regularizers.l2(0.01)),
+    tf.keras.layers.BatchNormalization(),
+    tf.keras.layers.MaxPooling2D(2,2),
+    tf.keras.layers.Dropout(0.25),
+
+
+    tf.keras.layers.Conv2D(512,(3,3),padding="same",activation="relu",kernel_regularizer=tf.keras.regularizers.l2(0.01)),
+    tf.keras.layers.BatchNormalization(),
+    tf.keras.layers.MaxPooling2D(2,2),
+    tf.keras.layers.Dropout(0.25),
+
+    tf.keras.layers.Flatten(),
+    tf.keras.layers.Dense(256,activation="relu"),
+    tf.keras.layers.BatchNormalization(),
+    tf.keras.layers.Dropout(0.25),
+
+    tf.keras.layers.Dense(512,activation="relu"),
+    tf.keras.layers.BatchNormalization(),
+    tf.keras.layers.Dropout(0.25),
+
+    tf.keras.layers.Dense(7,activation="softmax")
+
+])
+
+optimizer=tf.keras.optimizers.Adam(learning_rate=0.0001)
+mode.compile(optimizer=optimizer,
+              loss="categorical_crossentropy",
+              metrics=["accuracy"])
+mode.summary()
+
+
+history=mode.fit(
+    train_generator,
+    epochs=100,
+    validation_data=validation_generator
+)
+
+
+print("final training accuracy:",history.history["accuracy"][-1]*100)
+print("final testining accuracy:",history.history["accuracy"][-1]*100)
+
+train_dir='./raf-db-dataset/DATASET/train'
+test_dir='./raf-db-dataset/DATASET/test'
+
+
+import os
+def createdataframe(dir):
+  image_paths=[]
+  labels=[]
+  for label in os.listdir(dir):
+   for imagename in os.listdir(os.path.join(dir,label)):
+    image_paths.append(os.path.join(dir,label,imagename))
+    labels.append(label)
+   print(label,"completed")
+  return image_paths,labels
+ # createdataframe(TRAIN_DIR)
+
+import pandas as pd
+import os
+train=pd.DataFrame()
+train["image"],train["label"]=createdataframe(train_dir)
+
+test=pd.DataFrame()
+test["image"],test["label"]=createdataframe(test_dir)
+
+from google.colab import files
+
+# Ensure the model is saved before attempting to download it
+# This assumes 'model' variable is still in scope from cell UCBCZM-XE2gH
+try:
+    # Corrected: Changed 'model' to 'mode' to use the recently trained model
+    mode.save("emotion_model.h5")
+    print("Model saved successfully before download.")
+    files.download("emotion_model.h5")
+except NameError:
+    print("Error: 'mode' object not found. Please ensure the model was trained and is in scope.")
+except Exception as e:
+    print(f"Error saving or downloading model: {e}")
+
+
+
+import numpy as np
+import cv2
+import tensorflow as tf
+from google.colab.patches import cv2_imshow
+model=tf.keras.models.load_model("emotion_model.h5")
+# Correct emotion labels based on RAF-DB dataset numerical categories (1-7) and alphabetical sorting
+# 1: Surprise, 2: Fear, 3: Disgust, 4: Happy, 5: Sad, 6: Angry, 7: Neutral
+emotion_labels=["surprise", "fear", "disgust", "happy", "sad", "angry", "neutral"]
+
+# Using a valid Colab path to an image file from the downloaded RAF-DB dataset
+# Changed to an image that is more likely to have a detectable face.
+image_to_load = "/content/sup.jfif"
+img=cv2.imread(image_to_load)
+print(img)
+if img is None:
+  print("Image not loaded. Please ensure the path is correct and the image exists.")
+else:
+  img_display = cv2.resize(img,(500,500)) # Resize for display, keep original img for ROI extraction
+  gray=cv2.cvtColor(img_display,cv2.COLOR_BGR2GRAY) # Convert display image to grayscale for face detection
+  face_cascade=cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+  faces=face_cascade.detectMultiScale(gray,scaleFactor=1.1,minNeighbors=3)
+  print("faces:",len(faces))
+  for(x,y,w,h) in faces:
+    # Extract ROI from the *original color image*
+    roi_gray = gray[y:y+h,x:x+w] # Extract ROI from grayscale image
+    roi_gray = cv2.resize(roi_gray,(48,48))
+    roi_gray = roi_gray/255.0
+    roi_gray = np.reshape(roi_gray,(1,48,48,1)) # Reshape to 1 channel for the model
+
+    prediction=model.predict(roi_gray)
+    emotion=emotion_labels[np.argmax(prediction)]
+    print("Prediction Emotion:",emotion)
+    cv2.rectangle(img_display,(x,y),(x+w,y+h),(255,0,0),2)
+    cv2.putText(img_display,emotion,(x,y-10),cv2.FONT_HERSHEY_SIMPLEX,0.9,(0,255,0),2)
+    cv2_imshow(img_display)
